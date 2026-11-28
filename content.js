@@ -27,7 +27,8 @@
     "next", "submit", "weiter", "senden", "suivant", "envoyer", "siguiente", "enviar", "avanti", "invia"
   ]);
 
-  const SOURCE_LABELS = { profile: "profile", learned: "memory" };
+  const SOURCE_LABELS = { profile: "profile", learned: "memory", file: "saved file" };
+  const UPLOAD_TIMEOUT_MS = 45000;
   const OWN_UI_SELECTOR = "#fp-floating-bar, #fp-toast, .fp-badge";
 
   const escapeRegex = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -43,6 +44,9 @@
   let isFilling = false;
   let pendingRun = null;
   let observer = null;
+  let uploadingFiles = false;
+  let uploadResult = null; // last UPLOAD_RESULT relayed from the file picker
+  let lastFillSummary = "";
 
   const sleep = ms => new Promise(res => setTimeout(res, ms));
   const norm = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -141,6 +145,33 @@
     return (text || "").replace(/\s*\*\s*$/, "").replace(/\s*\n+\s*/g, " ").trim();
   }
 
+  function findAddFileButton(item) {
+    return (
+      Array.from(item.querySelectorAll('div[role="button"], button')).find(b => {
+        const text = norm(b.innerText);
+        const aria = norm(b.getAttribute("aria-label"));
+        return /^(add|upload) files?$/.test(text) || /^(add|upload) files?/.test(aria);
+      }) || null
+    );
+  }
+
+  // After an upload, Forms shows the file as a chip linking to Drive with a remove button.
+  function hasUploadedFile(item) {
+    return Boolean(
+      item.querySelector('a[href*="drive.google.com"], [aria-label^="Remove"], [data-tooltip^="Remove"]')
+    );
+  }
+
+  // Which saved file fits this question? Falls back to the other slot (resume <-> CV).
+  function pickFileSlot(label, files) {
+    const l = norm(label);
+    const wantsCv = /(^|[^a-z])(cv|curriculum vitae)([^a-z]|$)/.test(l);
+    const wantsResume = /r[eé]sum[eé]|bio ?data/.test(l);
+    if (!wantsCv && !wantsResume) return null;
+    const order = wantsCv ? ["cv", "resume"] : ["resume", "cv"];
+    return order.find(slot => files?.[slot]) || null;
+  }
+
   function parseItem(item, id) {
     if (item.offsetParent === null) return null; // hidden
     const headingEl = item.querySelector('div[role="heading"]');
@@ -150,6 +181,11 @@
 
     item.dataset.fpId = id;
     const base = { id, label, container: item };
+
+    // File-upload question: has an "Add file" button, or asks you to sign in to upload.
+    const fileButton = findAddFileButton(item);
+    const signInRequired = /sign in to google to upload/i.test(item.innerText);
+    if (fileButton || signInRequired) return { ...base, type: "file", button: fileButton, signInRequired };
 
     // Choice types are checked first: their "Other" option contains a text input.
     const radioGroups = item.querySelectorAll('div[role="radiogroup"]');
@@ -212,6 +248,8 @@
       }
       case "checkbox":
         return q.checkboxes.filter(c => c.getAttribute("aria-checked") === "true").map(checkboxValue).filter(Boolean);
+      case "file":
+        return hasUploadedFile(q.container) ? "uploaded" : "";
       case "dropdown": {
         const selected = q.element.querySelector('div[role="option"][aria-selected="true"]');
         return selected ? optionValue(selected) : "";
@@ -331,7 +369,7 @@
     }
   }
 
-  function markField(container, status, source = "") {
+  function markField(container, status, source = "", text = "") {
     container.classList.remove("fp-filled", "fp-skipped");
     container.querySelectorAll(".fp-badge").forEach(b => b.remove());
     if (!status) return;
@@ -341,18 +379,88 @@
     if (status === "filled") {
       container.classList.add("fp-filled");
       const label = SOURCE_LABELS[source] || source;
-      badge.textContent = label ? `✓ Auto-filled (${label})` : "✓ Auto-filled";
+      badge.textContent = text || (label ? `✓ Auto-filled (${label})` : "✓ Auto-filled");
     } else {
       container.classList.add("fp-skipped");
-      badge.textContent = "Needs your input";
+      badge.textContent = text || "Needs your input";
     }
 
     const heading = container.querySelector('div[role="heading"]');
     if (heading && heading.parentNode) heading.parentNode.appendChild(badge);
   }
 
+  function pressButton(el) {
+    for (const type of ["mousedown", "mouseup"]) {
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    }
+    el.click();
+  }
+
+  // Opens Google's upload dialog for one question and waits for the picker script
+  // (picker.js, running inside that dialog) to add the saved file.
+  async function uploadToQuestion(q, slot) {
+    const ack = await send({ type: "SET_PENDING_UPLOAD", slot });
+    if (!ack?.ok) return { ok: false, error: "Extension not reachable — refresh the page" };
+    uploadResult = null;
+    pressButton(q.button);
+    const outcome = await waitFor(
+      () => {
+        if (hasUploadedFile(q.container)) return { ok: true };
+        if (uploadResult && !uploadResult.ok) return uploadResult;
+        return null;
+      },
+      UPLOAD_TIMEOUT_MS,
+      300
+    );
+    await send({ type: "CLEAR_PENDING_UPLOAD" });
+    return outcome || { ok: false, error: "Upload didn't finish — add the file in the open dialog" };
+  }
+
+  async function processFileQuestions(fileQuestions) {
+    if (uploadingFiles || !isActive()) return;
+    uploadingFiles = true;
+    try {
+      const files = config.files || {};
+      for (const q of fileQuestions) {
+        if (!isActive()) return;
+        if (hasUploadedFile(q.container)) {
+          if (!autofilledMap.has(q.id)) markField(q.container, null);
+          continue;
+        }
+        const slot = pickFileSlot(q.label, files);
+        if (!slot) {
+          const asksForResume = pickFileSlot(q.label, { resume: true, cv: true });
+          markField(q.container, "skipped", "", asksForResume ? "No resume/CV saved in FormPilot — add one in the Files tab" : "");
+          continue;
+        }
+        if (q.signInRequired || !q.button) {
+          markField(q.container, "skipped", "", "Sign in to Google to upload your file");
+          continue;
+        }
+        if (!config.settings?.autoUploadFiles) {
+          markField(q.container, "skipped", "", "Needs your file (auto-upload is off)");
+          continue;
+        }
+
+        updateStatus(`Uploading ${files[slot].name}…`);
+        const result = await uploadToQuestion(q, slot);
+        if (result.ok) {
+          autofilledMap.set(q.id, "uploaded");
+          markField(q.container, "filled", "file", `✓ Uploaded ${files[slot].name}`);
+          showToast(`FormPilot uploaded ${files[slot].name}`);
+        } else {
+          markField(q.container, "skipped", "", result.error);
+          showToast(`FormPilot: ${result.error}`, 5000);
+        }
+      }
+      updateStatus(lastFillSummary ? `${lastFillSummary} • files done` : "Files done");
+    } finally {
+      uploadingFiles = false;
+    }
+  }
+
   async function doAutofill(overwriteOwn) {
-    const questions = extractQuestions();
+    let questions = extractQuestions();
     if (questions.length === 0) {
       updateStatus("No fields found");
       return;
@@ -361,6 +469,16 @@
     const meta = getFormMeta();
     currentContext = detectContext(meta, questions);
     syncToolbarContext();
+
+    // File questions are handled separately (they open Google's upload dialog one at a time).
+    const fileQuestions = questions.filter(q => q.type === "file");
+    questions = questions.filter(q => q.type !== "file");
+    if (fileQuestions.length > 0) processFileQuestions(fileQuestions);
+    if (questions.length === 0) {
+      updateStatus(fileQuestions.length ? "File questions only" : "No fields found");
+      return;
+    }
+
     updateStatus(`Matching ${questions.length} fields…`);
 
     const response = await send({
@@ -410,7 +528,8 @@
       }
     }
 
-    updateStatus(`Filled ${filledCount}/${questions.length} • ${skippedCount} left`);
+    lastFillSummary = `Filled ${filledCount}/${questions.length} • ${skippedCount} left`;
+    updateStatus(uploadingFiles ? `${lastFillSummary} • uploading…` : lastFillSummary);
   }
 
   async function runAutofill({ overwriteOwn = false } = {}) {
@@ -441,6 +560,7 @@
     if (!isActive()) return;
     const pairs = [];
     for (const q of extractQuestions()) {
+      if (q.type === "file") continue;
       const current = readCurrentAnswer(q);
       if (isEmpty(current)) continue;
       // Learn answers the user typed, or autofilled answers the user changed.
@@ -565,7 +685,12 @@
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    if (msg.type !== "TRIGGER_AUTOFILL" || !isActive()) return;
+    if (!isActive()) return;
+    if (msg.type === "UPLOAD_RESULT") {
+      uploadResult = msg;
+      return;
+    }
+    if (msg.type !== "TRIGGER_AUTOFILL") return;
     if (msg.context && msg.context !== "auto") {
       userContextOverride = msg.context;
       currentContext = msg.context;
@@ -575,7 +700,7 @@
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (isActive() && area === "local" && (changes.settings || changes.profiles)) loadConfig();
+    if (isActive() && area === "local" && (changes.settings || changes.profiles || changes.files)) loadConfig();
   });
 
   async function init() {

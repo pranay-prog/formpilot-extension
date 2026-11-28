@@ -20,6 +20,7 @@
 
   <nav class="tabs">
     <button class="tab active" data-tab="profiles">Profiles</button>
+    <button class="tab" data-tab="files">Files</button>
     <button class="tab" data-tab="learned">Learned (<span id="learned-count">0</span>)</button>
     <button class="tab" data-tab="settings">Settings</button>
   </nav>
@@ -39,6 +40,38 @@
       <button id="add-field-btn" class="btn-secondary btn-sm">+ Add Custom Field</button>
       <button id="save-profile-btn" class="btn-primary btn-sm">Save Profile</button>
     </div>
+  </section>
+
+  <!-- FILES TAB -->
+  <section id="tab-files" class="tab-panel">
+    <p class="hint">Save your resume / CV once. When a Google Form has a file-upload question asking for a resume or CV, FormPilot opens the upload box and adds the file for you. Files are stored only in this browser.</p>
+
+    <div class="file-slot" data-slot="resume">
+      <div class="file-info">
+        <span class="file-title">Resume</span>
+        <span class="file-name">No file saved</span>
+      </div>
+      <div class="file-actions">
+        <button type="button" class="btn-secondary btn-sm file-choose">Choose file</button>
+        <button type="button" class="btn-icon file-remove" title="Remove file" hidden>&times;</button>
+      </div>
+      <input type="file" class="file-input" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.png,.jpg,.jpeg" hidden />
+    </div>
+
+    <div class="file-slot" data-slot="cv">
+      <div class="file-info">
+        <span class="file-title">CV</span>
+        <span class="file-name">No file saved</span>
+      </div>
+      <div class="file-actions">
+        <button type="button" class="btn-secondary btn-sm file-choose">Choose file</button>
+        <button type="button" class="btn-icon file-remove" title="Remove file" hidden>&times;</button>
+      </div>
+      <input type="file" class="file-input" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.png,.jpg,.jpeg" hidden />
+    </div>
+
+    <p class="hint">If a form asks for a CV and you only saved a resume (or the other way round), FormPilot uses the one you have. Max 10 MB per file. You must be signed in to Google for file questions to work.</p>
+    <p class="hint">Popup closes when you pick a file? <a href="#" id="open-in-tab">Open FormPilot in a tab</a>.</p>
   </section>
 
   <!-- LEARNED MEMORY TAB -->
@@ -67,6 +100,10 @@
       <label class="toggle">
         <input type="checkbox" id="opt-autolearn" />
         <span>Auto-learn new answers when clicking Next / Submit</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="opt-autoupload" />
+        <span>Auto-upload saved resume / CV to file-upload questions</span>
       </label>
     </div>
 

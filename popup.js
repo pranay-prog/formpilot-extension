@@ -20,20 +20,95 @@ function showStatus(msg, isError = false) {
 }
 
 async function loadData() {
-  const data = await chrome.storage.local.get(null);
-  storeData = data;
+  // Only the keys the popup needs — saved file contents (fileData_*) are not loaded here.
+  storeData = await chrome.storage.local.get(["profiles", "learnedQA", "settings", "files"]);
   if (!storeData.profiles) {
     storeData.profiles = { core: {}, job: {}, college: {} };
   }
   if (!storeData.learnedQA) storeData.learnedQA = [];
   if (!storeData.settings) {
-    storeData.settings = { autoFillOnLoad: true, autoLearn: true, maxLearnLength: 180 };
+    storeData.settings = { autoFillOnLoad: true, autoLearn: true, autoUploadFiles: true, maxLearnLength: 180 };
   }
+  if (!storeData.files) storeData.files = {};
 
   renderProfileFields();
+  renderFiles();
   renderLearnedList();
   renderSettings();
 }
+
+// ---------- Saved files (resume / CV) ----------
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderFiles() {
+  document.querySelectorAll(".file-slot").forEach(slotEl => {
+    const meta = storeData.files[slotEl.dataset.slot];
+    const nameEl = slotEl.querySelector(".file-name");
+    nameEl.textContent = meta ? `${meta.name} · ${formatSize(meta.size)}` : "No file saved";
+    nameEl.classList.toggle("has-file", Boolean(meta));
+    slotEl.querySelector(".file-choose").textContent = meta ? "Replace" : "Choose file";
+    slotEl.querySelector(".file-remove").hidden = !meta;
+  });
+}
+
+document.querySelectorAll(".file-slot").forEach(slotEl => {
+  const slot = slotEl.dataset.slot;
+  const input = slotEl.querySelector(".file-input");
+
+  slotEl.querySelector(".file-choose").addEventListener("click", () => input.click());
+
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      showStatus("File is over 10 MB — most forms won't accept it.", true);
+      return;
+    }
+    try {
+      const dataUrl = await readAsDataUrl(file);
+      storeData.files = {
+        ...storeData.files,
+        [slot]: { name: file.name, type: file.type, size: file.size, updatedAt: Date.now() }
+      };
+      await chrome.storage.local.set({ files: storeData.files, [`fileData_${slot}`]: dataUrl });
+      renderFiles();
+      showStatus(`Saved ${file.name}`);
+    } catch (err) {
+      showStatus(`Couldn't save file: ${err.message}`, true);
+    }
+  });
+
+  slotEl.querySelector(".file-remove").addEventListener("click", async () => {
+    const { [slot]: removed, ...rest } = storeData.files;
+    storeData.files = rest;
+    await chrome.storage.local.set({ files: storeData.files });
+    await chrome.storage.local.remove(`fileData_${slot}`);
+    renderFiles();
+    showStatus(`Removed ${removed?.name || slot}`);
+  });
+});
+
+document.getElementById("open-in-tab").addEventListener("click", e => {
+  e.preventDefault();
+  chrome.tabs.create({ url: chrome.runtime.getURL("popup.html") });
+});
 
 function renderProfileFields() {
   const container = document.getElementById("fields-container");
@@ -153,6 +228,7 @@ function renderLearnedList() {
 function renderSettings() {
   document.getElementById("opt-autofill").checked = storeData.settings?.autoFillOnLoad ?? true;
   document.getElementById("opt-autolearn").checked = storeData.settings?.autoLearn ?? true;
+  document.getElementById("opt-autoupload").checked = storeData.settings?.autoUploadFiles ?? true;
   document.getElementById("opt-maxlen").value = storeData.settings?.maxLearnLength ?? 180;
 }
 
@@ -160,6 +236,7 @@ async function saveSettings() {
   storeData.settings = {
     autoFillOnLoad: document.getElementById("opt-autofill").checked,
     autoLearn: document.getElementById("opt-autolearn").checked,
+    autoUploadFiles: document.getElementById("opt-autoupload").checked,
     maxLearnLength: Math.max(30, parseInt(document.getElementById("opt-maxlen").value, 10) || 180)
   };
   await chrome.storage.local.set({

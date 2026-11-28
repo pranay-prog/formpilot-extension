@@ -19,9 +19,17 @@ Context-aware (College vs. Job/Internship) Chrome Extension that autofills Googl
    - **College**: College email, college name, roll/register number, department, section.
 3. Need a field that isn't listed (e.g. blood group, father's name)? Click **+ Add Custom Field** and name it after the question — `blood_group` fills "Blood Group", `father_name` fills "Father's Name".
 
+## Resume / CV Auto-Upload
+
+1. Open FormPilot → **Files** tab → **Choose file** for Resume and/or CV (max 10 MB each).
+2. On a Google Form with a file-upload question mentioning "resume", "CV" or "biodata", FormPilot clicks **Add file**, waits for Google's upload dialog and drops your saved file into it. If the form asks for a CV and you only saved a resume (or the other way round), it uses the one you have.
+3. You must be signed in to Google (Forms requires this for file questions). If the automatic upload can't finish, the dialog stays open so you can pick the file yourself, and the question is highlighted amber.
+
+Turn it off under **Settings → Auto-upload saved resume / CV**. Saved files are not included in the JSON backup.
+
 ## Privacy — 100% Local
 
-FormPilot makes no network requests. Your profile and learned answers live only in this browser's extension storage (`chrome.storage.local`). The extension can only access Google Forms pages — it has no permission to talk to any other server. Use **Settings → Export Backup** to keep a copy.
+FormPilot makes no network requests. Your profile, learned answers and saved files live only in this browser's extension storage (`chrome.storage.local`). The extension can only access Google Forms pages and Google's upload dialog — it has no permission to talk to any other server. (A file you upload to a form is sent by Google Forms itself to the form owner, exactly as if you had picked it by hand.) Use **Settings → Export Backup** to keep a copy.
 
 ## How It Works
 

@@ -6,6 +6,7 @@ const DEFAULT_DATA = {
   settings: {
     autoFillOnLoad: true,
     autoLearn: true,
+    autoUploadFiles: true,
     maxLearnLength: 180
   },
   profiles: {
@@ -277,11 +278,13 @@ function localMatchQuestion(question, profile, primaryQA, otherQA, context) {
 }
 
 async function getData() {
-  const stored = await chrome.storage.local.get(null);
+  // Named keys only, so saved file contents (fileData_*) aren't read on every request.
+  const stored = await chrome.storage.local.get(["settings", "profiles", "learnedQA", "files"]);
   return {
     settings: { ...DEFAULT_DATA.settings, ...(stored.settings || {}) },
     profiles: stored.profiles || DEFAULT_DATA.profiles,
-    learnedQA: Array.isArray(stored.learnedQA) ? stored.learnedQA : []
+    learnedQA: Array.isArray(stored.learnedQA) ? stored.learnedQA : [],
+    files: stored.files && typeof stored.files === "object" ? stored.files : {}
   };
 }
 
@@ -360,19 +363,76 @@ async function handleGetConfig() {
   const data = await getData();
   return {
     settings: data.settings,
-    collegeName: data.profiles?.college?.college_name || ""
+    collegeName: data.profiles?.college?.college_name || "",
+    files: data.files // names/sizes only, not contents
   };
+}
+
+// ---------- Resume / CV uploads ----------
+// The form page queues a "pending upload" for its tab, then opens Google's upload dialog.
+// picker.js inside that dialog claims the job (only once) and inserts the saved file.
+
+const PENDING_TTL_MS = 60000;
+let pendingLock = Promise.resolve();
+function withPendingLock(fn) {
+  const run = pendingLock.then(fn);
+  pendingLock = run.catch(() => {});
+  return run;
+}
+
+function handleSetPendingUpload(message, sender) {
+  const tabId = sender.tab?.id;
+  if (tabId == null || !["resume", "cv"].includes(message.slot)) return { ok: false };
+  return withPendingLock(async () => {
+    await chrome.storage.session.set({ pendingUpload: { slot: message.slot, tabId, at: Date.now() } });
+    // Wake up any upload dialog already loaded in this tab (sent to all frames).
+    chrome.tabs.sendMessage(tabId, { type: "PENDING_UPLOAD_READY" }).catch(() => {});
+    return { ok: true };
+  });
+}
+
+function handleClaimPendingUpload(message, sender) {
+  return withPendingLock(async () => {
+    const { pendingUpload } = await chrome.storage.session.get("pendingUpload");
+    const valid =
+      pendingUpload && pendingUpload.tabId === sender.tab?.id && Date.now() - pendingUpload.at < PENDING_TTL_MS;
+    if (!valid) return { slot: null };
+    await chrome.storage.session.remove("pendingUpload");
+    return { slot: pendingUpload.slot };
+  });
+}
+
+function handleClearPendingUpload() {
+  return withPendingLock(async () => {
+    await chrome.storage.session.remove("pendingUpload");
+    return { ok: true };
+  });
+}
+
+// Relay the dialog's result to the form page (top frame of the same tab).
+async function handleUploadResult(message, sender) {
+  const tabId = sender.tab?.id;
+  if (tabId != null) {
+    await chrome.tabs
+      .sendMessage(tabId, { type: "UPLOAD_RESULT", ok: Boolean(message.ok), error: message.error || "", fileName: message.fileName || "" }, { frameId: 0 })
+      .catch(() => {});
+  }
+  return { ok: true };
 }
 
 const HANDLERS = {
   MATCH_QUESTIONS: handleMatch,
   LEARN_QA: handleLearn,
-  GET_CONFIG: handleGetConfig
+  GET_CONFIG: handleGetConfig,
+  SET_PENDING_UPLOAD: handleSetPendingUpload,
+  CLAIM_PENDING_UPLOAD: handleClaimPendingUpload,
+  CLEAR_PENDING_UPLOAD: handleClearPendingUpload,
+  UPLOAD_RESULT: handleUploadResult
 };
 
 chrome.runtime.onInstalled.addListener(async () => {
   // Fill in any defaults that are missing (also covers upgrades) without touching user data.
-  const existing = await chrome.storage.local.get(null);
+  const existing = await chrome.storage.local.get(["settings", "profiles", "learnedQA"]);
   // Wipe any API key saved by older versions that used Gemini.
   await chrome.storage.local.remove(["apiKey", "model"]);
   await chrome.storage.local.set({
@@ -386,7 +446,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = HANDLERS[message?.type];
   if (!handler) return false;
   Promise.resolve()
-    .then(() => handler(message))
+    .then(() => handler(message, sender))
     .then(sendResponse, err => {
       console.error(`FormPilot ${message.type} failed:`, err);
       sendResponse({ error: err?.message || String(err) });
