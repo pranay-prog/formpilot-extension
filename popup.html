@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FormPilot</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>FormPilot</h1>
+        <p class="subtitle">Smart Google Forms Autofill</p>
+      </div>
+    </div>
+    <button id="quick-fill-btn" class="btn-primary btn-sm">Fill Form</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="profiles">Profiles</button>
+    <button class="tab" data-tab="learned">Learned (<span id="learned-count">0</span>)</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <!-- PROFILES TAB -->
+  <section id="tab-profiles" class="tab-panel active">
+    <div class="subtabs">
+      <button class="subtab active" data-profile="core">Core</button>
+      <button class="subtab" data-profile="job">Job / Intern</button>
+      <button class="subtab" data-profile="college">College</button>
+    </div>
+    <p id="profile-hint" class="hint">Shared details used across every Google Form.</p>
+
+    <div id="fields-container" class="fields-list"></div>
+
+    <div class="row-actions">
+      <button id="add-field-btn" class="btn-secondary btn-sm">+ Add Custom Field</button>
+      <button id="save-profile-btn" class="btn-primary btn-sm">Save Profile</button>
+    </div>
+  </section>
+
+  <!-- LEARNED MEMORY TAB -->
+  <section id="tab-learned" class="tab-panel">
+    <div class="search-row">
+      <input type="text" id="learned-search" placeholder="Search learned questions..." />
+      <select id="learned-filter">
+        <option value="all">All</option>
+        <option value="job">Job</option>
+        <option value="college">College</option>
+        <option value="core">Core</option>
+      </select>
+    </div>
+    <div id="learned-list" class="learned-list"></div>
+  </section>
+
+  <!-- SETTINGS TAB -->
+  <section id="tab-settings" class="tab-panel">
+    <p class="hint local-note">🔒 100% local — your details never leave this browser. Nothing is sent to any server.</p>
+
+    <div class="toggle-group">
+      <label class="toggle">
+        <input type="checkbox" id="opt-autofill" />
+        <span>Auto-fill automatically when a Google Form opens</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="opt-autolearn" />
+        <span>Auto-learn new answers when clicking Next / Submit</span>
+      </label>
+    </div>
+
+    <div class="form-group">
+      <label for="opt-maxlen">Max answer length to auto-learn (characters)</label>
+      <input type="number" id="opt-maxlen" min="30" max="1000" value="180" />
+    </div>
+
+    <div class="row-actions">
+      <button id="save-settings-btn" class="btn-primary btn-sm">Save Settings</button>
+    </div>
+
+    <hr class="divider" />
+
+    <div class="backup-row">
+      <button id="export-btn" class="btn-secondary btn-sm">Export Backup (JSON)</button>
+      <button id="import-btn" class="btn-secondary btn-sm">Import Backup</button>
+      <input type="file" id="import-file" accept=".json" hidden />
+    </div>
+  </section>
+
+  <div id="status-bar" class="status-bar"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

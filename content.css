@@ -1,0 +1,129 @@
+/* FormPilot Floating Toolbar & Field Highlights */
+.fp-filled {
+  border-left: 4px solid #10b981 !important;
+  transition: border-color 0.25s ease;
+}
+
+.fp-skipped {
+  border-left: 4px solid #f59e0b !important;
+  transition: border-color 0.25s ease;
+}
+
+.fp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-top: 6px;
+  letter-spacing: 0.01em;
+}
+
+.fp-badge-filled {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.fp-badge-skipped {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+#fp-floating-bar {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #111827;
+  color: #f9fafb;
+  border: 1px solid #374151;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+}
+
+#fp-floating-bar .fp-brand {
+  font-weight: 700;
+  color: #818cf8;
+  margin-right: 2px;
+}
+
+#fp-floating-bar select {
+  background: #1f2937;
+  color: #f9fafb;
+  border: 1px solid #4b5563;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+#fp-floating-bar button {
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#fp-floating-bar button:hover {
+  background: #4338ca;
+}
+
+#fp-floating-bar button.fp-btn-secondary {
+  background: #1f2937;
+  border: 1px solid #4b5563;
+  color: #e5e7eb;
+}
+
+#fp-floating-bar button.fp-btn-secondary:hover {
+  background: #374151;
+}
+
+#fp-floating-bar .fp-status {
+  font-size: 12px;
+  color: #d1d5db;
+  max-width: 190px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#fp-toast {
+  position: fixed;
+  bottom: 76px;
+  right: 20px;
+  z-index: 999999;
+  background: #065f46;
+  color: #ecfdf5;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#fp-toast.fp-toast-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
