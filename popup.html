@@ -12,7 +12,7 @@
       <div class="logo-dot"></div>
       <div>
         <h1>FormPilot</h1>
-        <p class="subtitle">Smart Google Forms Autofill</p>
+        <p class="subtitle">Smart Form Autofill</p>
       </div>
     </div>
     <button id="quick-fill-btn" class="btn-primary btn-sm">Fill Form</button>
@@ -105,6 +105,16 @@
         <input type="checkbox" id="opt-autoupload" />
         <span>Auto-upload saved resume / CV to file-upload questions</span>
       </label>
+      <label class="toggle">
+        <input type="checkbox" id="opt-generic" />
+        <span>Also auto-fill forms on other websites (job portals, sign-ups…)</span>
+      </label>
+    </div>
+
+    <div class="form-group">
+      <label for="opt-blocklist">Never run on these websites <span class="muted">(one per line, e.g. mybank.com)</span></label>
+      <textarea id="opt-blocklist" rows="3" placeholder="example.com"></textarea>
+      <p class="hint">Passwords, card numbers, OTPs and search boxes are never filled on any site. Google Forms always uses its own filler.</p>
     </div>
 
     <div class="form-group">

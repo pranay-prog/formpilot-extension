@@ -229,6 +229,8 @@ function renderSettings() {
   document.getElementById("opt-autofill").checked = storeData.settings?.autoFillOnLoad ?? true;
   document.getElementById("opt-autolearn").checked = storeData.settings?.autoLearn ?? true;
   document.getElementById("opt-autoupload").checked = storeData.settings?.autoUploadFiles ?? true;
+  document.getElementById("opt-generic").checked = storeData.settings?.genericAutoFill ?? true;
+  document.getElementById("opt-blocklist").value = (storeData.settings?.genericBlocklist || []).join("\n");
   document.getElementById("opt-maxlen").value = storeData.settings?.maxLearnLength ?? 180;
 }
 
@@ -237,6 +239,12 @@ async function saveSettings() {
     autoFillOnLoad: document.getElementById("opt-autofill").checked,
     autoLearn: document.getElementById("opt-autolearn").checked,
     autoUploadFiles: document.getElementById("opt-autoupload").checked,
+    genericAutoFill: document.getElementById("opt-generic").checked,
+    genericBlocklist: document
+      .getElementById("opt-blocklist")
+      .value.split(/[\n,]+/)
+      .map(s => s.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""))
+      .filter(Boolean),
     maxLearnLength: Math.max(30, parseInt(document.getElementById("opt-maxlen").value, 10) || 180)
   };
   await chrome.storage.local.set({
@@ -282,10 +290,44 @@ async function sendTrigger(tabId) {
   }
 }
 
+async function sendGenericTrigger(tabId) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "TRIGGER_GENERIC_FILL" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Any website other than Google Forms: use the generic filler (all frames, so embedded
+// application forms inside iframes are filled too).
+async function fillOtherSite(tab) {
+  if (await sendGenericTrigger(tab.id)) {
+    showStatus("Filling this page — see the message on the page.");
+    return;
+  }
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["generic.js"] });
+    await sendGenericTrigger(tab.id);
+    showStatus("FormPilot loaded on this page — filling now.");
+  } catch {
+    showStatus("FormPilot can't fill this page (browser or store pages are off-limits).", true);
+  }
+}
+
 document.getElementById("quick-fill-btn").addEventListener("click", async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !FORM_URL_RE.test(tab.url || "")) {
-    showStatus("Open a Google Form (fill-in page) first!", true);
+  const url = tab?.url || "";
+  if (!tab || !/^https?:\/\//.test(url)) {
+    showStatus("Open a web page with a form first!", true);
+    return;
+  }
+  if (!FORM_URL_RE.test(url)) {
+    if (/^https:\/\/docs\.google\.com\/forms\//.test(url)) {
+      showStatus("Open the form's fill-in page (not the editor).", true);
+      return;
+    }
+    await fillOtherSite(tab);
     return;
   }
   if (await sendTrigger(tab.id)) {

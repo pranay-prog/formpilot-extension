@@ -315,7 +315,8 @@ body {
 }
 
 .form-group input,
-.form-group select {
+.form-group select,
+.form-group textarea {
   width: 100%;
   background: #1e293b;
   border: 1px solid #334155;
@@ -417,4 +418,9 @@ body {
 
 .hint a {
   color: #818cf8;
+}
+
+.form-group textarea {
+  font-family: inherit;
+  resize: vertical;
 }

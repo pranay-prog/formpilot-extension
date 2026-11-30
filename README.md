@@ -19,6 +19,18 @@ Context-aware (College vs. Job/Internship) Chrome Extension that autofills Googl
    - **College**: College email, college name, roll/register number, department, section.
 3. Need a field that isn't listed (e.g. blood group, father's name)? Click **+ Add Custom Field** and name it after the question — `blood_group` fills "Blood Group", `father_name` fills "Father's Name".
 
+## Any Website (job portals, college sites, sign-ups)
+
+FormPilot also fills normal web forms using the same profile and memory (`generic.js`; Google Forms keeps its own filler).
+
+- **Automatic**: on page load, and when new fields appear (multi-step forms), it fills empty fields it recognises — but only if it recognises **at least 2** on the page, so lone newsletter or login boxes are left alone. Filled fields get a green outline and a FormPilot message with **Undo**.
+- **On demand**: click **Fill Form** in the popup on any page to fill whatever it recognises, even a single field.
+- **Never filled**: passwords, card numbers/CVV, OTP/verification codes, captchas, bank details and search boxes.
+- **Resume/CV**: file inputs labelled resume/CV get your saved file directly (if the site accepts that file type).
+- **Learning**: answers you type on other sites are remembered when you click Submit/Apply/Next, but they rank below your profile and never overwrite answers learned on Google Forms.
+- **Turn off** under **Settings → Also auto-fill forms on other websites**, or list sites under **Never run on these websites**.
+- Not supported: custom JavaScript dropdowns that aren't real `<select>` elements.
+
 ## Resume / CV Auto-Upload
 
 1. Open FormPilot → **Files** tab → **Choose file** for Resume and/or CV (max 10 MB each).

@@ -7,7 +7,9 @@ const DEFAULT_DATA = {
     autoFillOnLoad: true,
     autoLearn: true,
     autoUploadFiles: true,
-    maxLearnLength: 180
+    maxLearnLength: 180,
+    genericAutoFill: true, // fill forms on other websites automatically
+    genericBlocklist: [] // hostnames where the any-website filler never runs
   },
   profiles: {
     core: {
@@ -288,30 +290,93 @@ async function getData() {
   };
 }
 
+// ---------- Context detection for other websites (Google Forms detects its own) ----------
+
+const COLLEGE_KEYWORDS = [
+  "roll", "roll no", "register", "registration", "reg no", "usn", "section", "semester", "hostel",
+  "department", "faculty", "mentor", "college", "university", "campus", "club", "attendance",
+  "student id", "branch", "academic", "enrollment", "enrolment"
+];
+const JOB_KEYWORDS = [
+  "internship", "intern", "stipend", "ctc", "salary", "resume", "cv", "hiring", "recruit",
+  "recruitment", "role", "position", "notice period", "relocate", "experience", "company",
+  "job", "career", "careers", "portfolio", "interview", "offer", "applicant", "candidate"
+];
+const wordRegex = kw => new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+const COLLEGE_RE = COLLEGE_KEYWORDS.map(wordRegex);
+const JOB_RE = JOB_KEYWORDS.map(wordRegex);
+
+function detectContext(corpus, collegeName) {
+  const text = corpus.toLowerCase();
+  let college = 0;
+  let job = 0;
+  const name = (collegeName || "").trim().toLowerCase();
+  if (name.length > 2 && text.includes(name)) college += 5;
+  for (const re of COLLEGE_RE) if (re.test(text)) college++;
+  for (const re of JOB_RE) if (re.test(text)) job++;
+  return college > job ? "college" : "job";
+}
+
+// "auto" (sent by the any-website filler) is resolved here; other values pass through.
+function resolveContext(message, data) {
+  if (message.context && message.context !== "auto") return message.context;
+  if (message.context !== "auto") return "job";
+  const labels = (message.questions || message.pairs || []).map(q => q.label || q.question || "");
+  const corpus = [message.formMeta?.title, message.formMeta?.description, ...labels].join(" ");
+  return detectContext(corpus, data.profiles?.college?.college_name);
+}
+
+// Browser autocomplete hints on regular websites map straight to profile keys.
+const AUTOCOMPLETE_KEYS = {
+  name: "full_name",
+  "given-name": "first_name",
+  "family-name": "last_name",
+  email: "email",
+  tel: "phone",
+  "tel-national": "phone",
+  "address-level2": "city",
+  "address-level1": "state",
+  country: "country",
+  "country-name": "country",
+  url: "portfolio"
+};
+
 async function handleMatch(message) {
   const data = await getData();
-  const context = message.context || "job";
+  const context = resolveContext(message, data);
   const profile = getMergedProfile(data.profiles, context);
   const learned = data.learnedQA
     .filter(item => item && item.answer != null && item.answer !== "")
     .map(item => ({ ...item, _norm: normalizeText(item.question) }));
   const inContext = item => item.context === context || item.context === "core";
-  const primaryQA = learned.filter(inContext);
-  const otherQA = learned.filter(item => !inContext(item));
+  // Answers learned on other websites rank below your profile, so they can never
+  // override what Google Forms fills from your saved details.
+  const isWeb = item => item.source === "web";
+  const primaryQA = learned.filter(item => inContext(item) && !isWeb(item));
+  const otherQA = [...learned.filter(item => inContext(item) && isWeb(item)), ...learned.filter(item => !inContext(item))];
 
   const results = {};
   for (const q of message.questions || []) {
+    const acKey = AUTOCOMPLETE_KEYS[String(q.autocomplete || "").split(/\s+/).pop()];
+    if (acKey && profile[acKey]) {
+      const value = fitValueToQuestion(profile[acKey], q);
+      if (value != null) {
+        results[q.id] = { value, source: "profile" };
+        continue;
+      }
+    }
     const local = localMatchQuestion(q, profile, primaryQA, otherQA, context);
     if (local) results[q.id] = local;
   }
-  return { results };
+  return { results, context };
 }
 
 async function learnPairs(message) {
   const data = await getData();
   const maxLen = data.settings.maxLearnLength ?? 180;
   const learnedQA = [...data.learnedQA];
-  const context = message.context || "job";
+  const context = resolveContext(message, data);
+  const fromWeb = message.source === "web";
   let saved = 0;
 
   for (const pair of message.pairs || []) {
@@ -327,6 +392,8 @@ async function learnPairs(message) {
 
     const existing = learnedQA.find(item => item.context === context && normalizeText(item.question) === normQ);
     if (existing) {
+      // Other websites never overwrite an answer learned on Google Forms.
+      if (fromWeb && existing.source !== "web") continue;
       if (JSON.stringify(existing.answer) !== JSON.stringify(answer)) {
         existing.answer = answer;
         existing.updatedAt = Date.now();
@@ -339,6 +406,7 @@ async function learnPairs(message) {
         answer,
         context,
         type: pair.type || "text",
+        ...(fromWeb ? { source: "web" } : {}),
         updatedAt: Date.now()
       });
       saved++;
